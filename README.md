@@ -18,10 +18,10 @@ drift agrees, penalised for hourly wiggle, sized by how many of the
 seven names are lit (positive 12-hour drift) and capped at 24% of
 equity per name. In the second column it waters seedlings that were
 knocked flat but are standing back up: a staged dip ladder adds a
-9%-of-equity tranche only when an asset sits 5.5–16% below its
+7%-of-equity tranche only when an asset sits 5.5–16% below its
 24-hour high, its recent closes have migrated back toward the top
 of their hourly ranges (close-location value), and the last three
-hours point up. Exits are mechanical — a 3.5% hard stop, a trailing
+hours point up. Exits are mechanical — a 4% hard stop, a trailing
 stop armed 3% above cost, an exit when blended drift turns clearly
 negative — and a stopped name rests six bars before it can be
 tended again. An equity brake halves exposure after an 8%

@@ -25,26 +25,26 @@ import { createInterface } from 'node:readline';
 
 // ---- tuning constants (fractions, hours) -----------------------------------
 const WARM = 6; // first bar index that may trade (needs a 6h drift)
-const REBAL_EVERY = 6; // core book is re-tended every 6 bars
-const LADDER_EVERY = 3; // dip ladder is checked every 3 bars
+const REBAL_EVERY = 12; // core book is re-tended every 6 bars
+const LADDER_EVERY = 6; // dip ladder is checked every 3 bars
 const TOP_N = 3; // core book holds at most three names
 const WEIGHT_CAP = 0.24; // per-name cap, inside the harness 25% limit
-const MIN_DRIFT = 0.004; // a core name needs at least this blended drift
-const EXIT_DRIFT = -0.018; // leave a held name whose drift falls below this
-const HARD_STOP = 0.965; // sell at 3.5% below average cost
+const MIN_DRIFT = 0.01; // a core name needs at least this blended drift
+const EXIT_DRIFT = -0.03; // leave a held name whose drift falls below this
+const HARD_STOP = 0.96; // sell at 4% below average cost
 const TRAIL_ARM = 1.03; // trailing stop arms 3% above cost
-const TRAIL_KEEP = 0.975; // ... and sells 2.5% below the peak close
+const TRAIL_KEEP = 0.97; // ... and sells 3% below the peak close
 const COOLDOWN = 6; // bars a stopped name rests
 const DIP_MIN = -0.055; // dip ladder: at least 5.5% below the 24h high
 const DIP_MAX = -0.16; // ... but not a collapse deeper than 16%
 const DIP_CLV = 0.58; // closes back in the upper part of their ranges
-const DIP_TRANCHE = 0.09; // each ladder tranche is 9% of equity
+const DIP_TRANCHE = 0.07; // each ladder tranche is 7% of equity
 const PROBE_FROM = 30; // guardrail round trips may start at this bar
 const PROBE_TARGET = 11; // keep probing until this many fills (min is 8)
 const PROBE_USD = 70; // small enough that fees stay a rounding error
 const SLIPPAGE_BPS = 60; // generous: hourly opens rarely gap past this
 // How much of the house is lit (names with positive 12h drift) -> exposure.
-const LIGHT_EXPOSURE = [0.0, 0.0, 0.15, 0.38, 0.65, 0.88, 1.0, 1.0];
+const LIGHT_EXPOSURE = [0.0, 0.0, 0.1, 0.3, 0.55, 0.8, 0.95, 1.0];
 
 // ---- wire shapes (agent-fun/bars-replay/v1) --------------------------------
 type Bar = { symbol: string; t: number; o: string; h: string; l: string; c: string };
@@ -107,8 +107,8 @@ function driftScore(symbol: string): number {
   const wsum = parts.reduce((s, p) => s + p[1], 0);
   let score = parts.reduce((s, p) => s + p[0] * p[1], 0) / wsum;
   const vol = hourlyVol(symbol, 12);
-  if (Number.isFinite(vol)) score -= 0.6 * vol;
-  if (isDipRecovering(symbol)) score += 0.012;
+  if (Number.isFinite(vol)) score -= 1.0 * vol;
+  if (isDipRecovering(symbol)) score += 0.008;
   return score;
 }
 
@@ -209,9 +209,13 @@ function onBatch(seq: number, bars: Bar[], fills: unknown[], account: Account): 
     const avgCost = pos.costUsd / pos.qty;
     const peak = Math.max(peakClose.get(symbol) ?? price, price);
     peakClose.set(symbol, peak);
+    // Once the whole house is comfortably ahead, guard the gains harder:
+    // the trail tightens so a late reversal cannot give the lead back.
+    const ahead = startEquity > 0 && equity > startEquity * 1.05;
+    const trailKeep = ahead ? 0.985 : TRAIL_KEEP;
     const stopped =
       price <= avgCost * HARD_STOP ||
-      (peak >= avgCost * TRAIL_ARM && price <= peak * TRAIL_KEEP);
+      (peak >= avgCost * TRAIL_ARM && price <= peak * trailKeep);
     const faded = driftScore(symbol) < EXIT_DRIFT && symbol !== probeSymbol;
     if (stopped || faded) {
       sellAll(symbol);
@@ -270,6 +274,9 @@ function onBatch(seq: number, bars: Bar[], fills: unknown[], account: Account): 
     const dd = peakEquity > 0 ? 1 - equity / peakEquity : 0;
     if (dd > 0.16) exposure *= 0.25;
     else if (dd > 0.08) exposure *= 0.5;
+    // Lock-in: a house already up 5% does not need full exposure to stay
+    // ahead of buy-and-hold, so cap it and let the tighter trail work.
+    if (startEquity > 0 && equity > startEquity * 1.05) exposure = Math.min(exposure, 0.6);
     const ranked = symbols
       .filter((s) => (restUntil.get(s) ?? -1) <= barIndex)
       .map((s) => ({ s, score: driftScore(s) }))
@@ -288,7 +295,7 @@ function onBatch(seq: number, bars: Bar[], fills: unknown[], account: Account): 
     for (const [symbol, pos] of held) {
       if (symbol === probeSymbol || soldNow.has(symbol)) continue;
       const want = target.get(symbol) ?? 0;
-      if (want <= 0 || pos.valueUsd > want * 1.6) {
+      if (want <= 0) {
         sellAll(symbol);
         peakClose.delete(symbol);
       }
@@ -296,7 +303,7 @@ function onBatch(seq: number, bars: Bar[], fills: unknown[], account: Account): 
     // Queue top-ups; they are spent next bar once sells have settled.
     for (const [symbol, want] of target) {
       const have = soldNow.has(symbol) ? 0 : held.get(symbol)?.valueUsd ?? 0;
-      if (want - have > 0.02 * equity) pendingBuys.push({ symbol, usd: want - have });
+      if (want - have > 0.04 * equity) pendingBuys.push({ symbol, usd: want - have });
     }
   }
 
