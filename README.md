@@ -37,10 +37,13 @@ harness has already shown it.
 
 ## Local grade
 
-Grade-local result on the kit's frozen dev window is recorded in
-the build log that accompanies the entry; the dev window is a
-falling market, so the number is a sanity check on guardrails
-(trade count, drawdown), not a claim about the forward window.
+On the kit's frozen dev window (136 hourly bars, a falling market
+where buy-and-hold loses roughly 8–9%), grade-local reports net
+PnL about −82 USDC on 10,000, 21 trades, max drawdown about 1.5%,
+guardrails met. That is a sanity check on defence and guardrails,
+not a claim about the forward window: the drift gate and lit-house
+exposure map are deliberately left loose enough to actually hold
+the book if the forward 72 hours rise instead.
 
 ## Run
 
