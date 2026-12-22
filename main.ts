@@ -29,7 +29,7 @@ const REBAL_EVERY = 12; // core book is re-tended every 6 bars
 const LADDER_EVERY = 6; // dip ladder is checked every 3 bars
 const TOP_N = 3; // core book holds at most three names
 const WEIGHT_CAP = 0.24; // per-name cap, inside the harness 25% limit
-const MIN_DRIFT = 0.006; // a core name needs at least this blended drift
+const MIN_DRIFT = 0.008; // a core name needs at least this blended drift
 const EXIT_DRIFT = -0.03; // leave a held name whose drift falls below this
 const HARD_STOP = 0.96; // sell at 4% below average cost
 const TRAIL_ARM = 1.03; // trailing stop arms 3% above cost
@@ -44,7 +44,7 @@ const PROBE_TARGET = 11; // keep probing until this many fills (min is 8)
 const PROBE_USD = 70; // small enough that fees stay a rounding error
 const SLIPPAGE_BPS = 60; // generous: hourly opens rarely gap past this
 // How much of the house is lit (names with positive 12h drift) -> exposure.
-const LIGHT_EXPOSURE = [0.0, 0.0, 0.15, 0.4, 0.7, 0.9, 1.0, 1.0];
+const LIGHT_EXPOSURE = [0.0, 0.0, 0.12, 0.35, 0.62, 0.85, 0.97, 1.0];
 
 // ---- wire shapes (agent-fun/bars-replay/v1) --------------------------------
 type Bar = { symbol: string; t: number; o: string; h: string; l: string; c: string };
@@ -107,7 +107,7 @@ function driftScore(symbol: string): number {
   const wsum = parts.reduce((s, p) => s + p[1], 0);
   let score = parts.reduce((s, p) => s + p[0] * p[1], 0) / wsum;
   const vol = hourlyVol(symbol, 12);
-  if (Number.isFinite(vol)) score -= 0.7 * vol;
+  if (Number.isFinite(vol)) score -= 0.85 * vol;
   if (isDipRecovering(symbol)) score += 0.008;
   return score;
 }
